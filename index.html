@@ -569,7 +569,7 @@ function barBlock(title,sub,sc){
 const CFG={usarConsistencia:false, // el estimador actual no discrimina; no usar hasta validarlo
   minConsistencia:0.70,minDuracion:180,maxMismaResp:0.90,gapSecundario:8,delta:5,rangoPlanoEjes:20,rangoPlanoRasgos:25,
   mostrarNumeros:false,   // sin baremo se muestran bandas (RF-A7)
-  bloquearSeleccion:false // RF-E5: true = no se emite informe de candidatos
+  bloquearSeleccion:false // la selección es un uso válido, solo como insumo
 };
 const VER={scoring:'2.0.0',template:'2.0.0',norm:'sin baremo (escala ipsativa)'};
 const EJES=['D','I','S','C'], NOM={D:'Dominancia',I:'Influencia',S:'Estabilidad',C:'Cumplimiento'};
@@ -639,9 +639,9 @@ function hReporte(){
   if(ST.acuerdosDe!==id){ST.acuerdosDe=id;ST.acuerdos={};}
   const nav=`<div class="no-print" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
     <button class="btn" id="btnVolverBusqueda">← Nueva búsqueda</button>
-    <button class="btn" onclick="ST.informeModo='devolucion';render()">${sintesis?'':'✓ '}Devolución al colaborador</button>
+    <button class="btn" onclick="ST.informeModo='devolucion';render()">${sintesis?'':'✓ '}${d.tipo==='candidato'?'Informe de selección':'Devolución al colaborador'}</button>
     <button class="btn" onclick="ST.informeModo='sintesis';render()">${sintesis?'✓ ':''}Síntesis de conversación</button></div>`;
-  const cab=`<h2 style="font-size:19px;text-align:center">Informe DISC de desarrollo</h2><p style="text-align:center;font-size:11px">${esc(d.colaborador)} · ${esc(d.empresa)}${d.unidad_de_negocio?' · '+esc(d.unidad_de_negocio):''}</p>`;
+  const cab=`<h2 style="font-size:19px;text-align:center">Informe DISC</h2><p style="text-align:center;font-size:11px">${esc(d.colaborador)} · ${esc(d.empresa)}${d.unidad_de_negocio?' · '+esc(d.unidad_de_negocio):''}</p>`;
   const pie=`<p style="font-size:9px;color:var(--text2)">scoring ${VER.scoring} · plantilla ${VER.template} · baremo: ${VER.norm} · sesión ${esc(id.slice(-6))} · hash <span id="hashIn">…</span> · ${new Date().toLocaleString('es-AR')}</p>`;
   if(CFG.bloquearSeleccion&&d.tipo==='candidato')return nav+cab+`<div class="alert alert-red">PURPOSE_BLOCKED: este informe no se usa para selección.</div>`;
   const causas=validarProtocolo(d);
@@ -653,7 +653,7 @@ function hReporte(){
   if([...Object.values(U),...Object.values(M)].some(v=>v==null))return nav+cab+`<div class="alert alert-red">Faltan puntajes: no se emite perfil.</div>`+pie;
   const tu=derivarRasgos(U.D,U.I,U.S,U.C), tm=derivarRasgos(M.D,M.I,M.S,M.C), P=perfilar(U,M,tu);
 
-  let h=bloque(0,'Ficha técnica y uso','Dato',`DISC de elección forzada, 24 grupos · administración ${esc(d.fecha)} · ${d.tiempo_evaluacion_seg} s · vigencia 12 meses · confidencial.<br><b>Este informe es un insumo para una conversación de desarrollo. No es diagnóstico clínico ni laboral. No puede usarse como único fundamento para selección, promoción, desvinculación, evaluación de desempeño ni decisiones sancionatorias.</b>`)
+  let h=bloque(0,'Ficha técnica y uso','Dato',`DISC de elección forzada, 24 grupos · administración ${esc(d.fecha)} · ${d.tiempo_evaluacion_seg} s · vigencia 12 meses · confidencial.<br><b>Este informe es un insumo para una conversación de desarrollo. No es diagnóstico clínico ni laboral. En selección es un material de insumo: no se selecciona ni se descarta por este informe. Tampoco puede ser el único fundamento de promoción, desvinculación, evaluación de desempeño ni sanciones.</b>`)
    +bloque(1,'Qué mide y qué no','Dato',`<b>Mide:</b> estilo conductual percibido y preferido en el trabajo (iniciativa, interacción, ritmo, detalle).<br><b>No mide:</b> competencia, capacidad, inteligencia, motivación, valores, ética, potencial, adecuación a un puesto ni desempeño.<br>Los valores son de preferencia relativa: no permiten comparar personas.`)
    +bloque(2,'Perfil','Dato',EJES.map(k=>barras(NOM[k],U[k],M[k])).join('')+`Adaptación = perfil bajo demanda.${CFG.mostrarNumeros?' Compuesto (promedio aritmético, no es una medición independiente): '+EJES.map(k=>k+' '+P.comp[k]).join(' · '):''}`);
   if(P.planoEjes) h+=bloque(3,'Lectura','Dato','Perfil homogéneo: sin preferencia marcada entre estilos.');
@@ -668,7 +668,7 @@ function hReporte(){
   const campo=(k,ph)=>`<input class="acu" style="width:100%;margin:3px 0" placeholder="${ph}" value="${esc(ST.acuerdos[k])}" oninput="ST.acuerdos['${k}']=this.value;const b=document.getElementById('btnPrint');b.disabled=!(ST.acuerdos.a1?.trim()&&ST.acuerdos.a2?.trim())">`;
   if(sintesis)h+=bloque(5,'Acuerdos (mínimo 2)','Prescripción',[1,2,3].map(n=>campo('a'+n,'Conducta observable · responsable · fecha de revisión')).join(''))
     +bloque(6,'Indicadores a 90 días','Metaevaluación',['Claridad de rol','Fricción declarada','Cumplimiento de acuerdos','Satisfacción de equipo'].map((t,i)=>t+campo('i'+i,'base → meta → fecha de medición')).join(''));
-  h+=bloque(7,'Límites de uso','Prohibición','<b>Válido:</b> desarrollo, onboarding, acuerdos de trabajo en equipo.<br><b>No válido:</b> selección, promoción, desvinculación, sanciones, rankings, diagnóstico.<br>La persona evaluada tiene derecho a ver este informe y a dejar asentado su desacuerdo.')
+  h+=bloque(7,'Límites de uso','Prohibición','<b>Válido:</b> insumo en procesos de selección (junto con entrevista, antecedentes, referencias y pruebas del puesto), desarrollo, onboarding y acuerdos de trabajo en equipo.<br><b>No válido:</b> seleccionar o descartar por el informe, puntajes de corte, rankings, decidir promociones, desvinculaciones o sanciones, diagnóstico.<br>La persona evaluada tiene derecho a ver este informe y a dejar asentado su desacuerdo.')
     +bloque('✎','Desacuerdo de la persona evaluada','Derecho',campo('des','Opcional'));
   if(PROHIBIDO.test(h.replace(/<input[^>]*>/g,'')))return nav+`<div class="alert alert-red">PROHIBITED_CONTENT: informe no publicable.</div>`;
   const bloqueado=sintesis&&!(ST.acuerdos.a1?.trim()&&ST.acuerdos.a2?.trim());
