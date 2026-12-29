@@ -566,7 +566,8 @@ function barBlock(title,sub,sc){
 }
 
 // ── INFORME v2 (Especificación de mejoras 1.0, 25-12-2026) ──
-const CFG={minConsistencia:0.70,minDuracion:180,maxMismaResp:0.90,gapSecundario:8,delta:5,rangoPlanoEjes:20,rangoPlanoRasgos:25,
+const CFG={usarConsistencia:false, // el estimador actual no discrimina; no usar hasta validarlo
+  minConsistencia:0.70,minDuracion:180,maxMismaResp:0.90,gapSecundario:8,delta:5,rangoPlanoEjes:20,rangoPlanoRasgos:25,
   mostrarNumeros:false,   // sin baremo se muestran bandas (RF-A7)
   bloquearSeleccion:false // RF-E5: true = no se emite informe de candidatos
 };
@@ -585,7 +586,7 @@ const banda=v=>v>=65?'Alto':v>=35?'Medio':'Bajo';
 
 function validarProtocolo(d){
   const c=[], cons=d.consistencia_interna==null?null:d.consistencia_interna/100, dur=d.tiempo_evaluacion_seg||null;
-  if(cons==null||cons<CFG.minConsistencia)c.push(`Consistencia ${cons==null?'sin dato':Math.round(cons*100)+'%'} (mínimo ${CFG.minConsistencia*100}%)`);
+  if(CFG.usarConsistencia&&(cons==null||cons<CFG.minConsistencia))c.push(`Consistencia ${cons==null?'sin dato':Math.round(cons*100)+'%'} (mínimo ${CFG.minConsistencia*100}%)`);
   if(dur==null||dur<CFG.minDuracion)c.push(`Duración ${dur==null?'sin dato':dur+' s'} (mínimo ${CFG.minDuracion} s)`);
   const p=d.respuestas?.pares;
   if(p){
@@ -652,7 +653,7 @@ function hReporte(){
   if([...Object.values(U),...Object.values(M)].some(v=>v==null))return nav+cab+`<div class="alert alert-red">Faltan puntajes: no se emite perfil.</div>`+pie;
   const tu=derivarRasgos(U.D,U.I,U.S,U.C), tm=derivarRasgos(M.D,M.I,M.S,M.C), P=perfilar(U,M,tu);
 
-  let h=bloque(0,'Ficha técnica y uso','Dato',`DISC de elección forzada, 24 grupos · administración ${esc(d.fecha)} · ${d.tiempo_evaluacion_seg} s · consistencia ${d.consistencia_interna}% · vigencia 12 meses · confidencial.<br><b>Este informe es un insumo para una conversación de desarrollo. No es diagnóstico clínico ni laboral. No puede usarse como único fundamento para selección, promoción, desvinculación, evaluación de desempeño ni decisiones sancionatorias.</b>`)
+  let h=bloque(0,'Ficha técnica y uso','Dato',`DISC de elección forzada, 24 grupos · administración ${esc(d.fecha)} · ${d.tiempo_evaluacion_seg} s · vigencia 12 meses · confidencial.<br><b>Este informe es un insumo para una conversación de desarrollo. No es diagnóstico clínico ni laboral. No puede usarse como único fundamento para selección, promoción, desvinculación, evaluación de desempeño ni decisiones sancionatorias.</b>`)
    +bloque(1,'Qué mide y qué no','Dato',`<b>Mide:</b> estilo conductual percibido y preferido en el trabajo (iniciativa, interacción, ritmo, detalle).<br><b>No mide:</b> competencia, capacidad, inteligencia, motivación, valores, ética, potencial, adecuación a un puesto ni desempeño.<br>Los valores son de preferencia relativa: no permiten comparar personas.`)
    +bloque(2,'Perfil','Dato',EJES.map(k=>barras(NOM[k],U[k],M[k])).join('')+`Adaptación = perfil bajo demanda.${CFG.mostrarNumeros?' Compuesto (promedio aritmético, no es una medición independiente): '+EJES.map(k=>k+' '+P.comp[k]).join(' · '):''}`);
   if(P.planoEjes) h+=bloque(3,'Lectura','Dato','Perfil homogéneo: sin preferencia marcada entre estilos.');
