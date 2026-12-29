@@ -91,9 +91,25 @@ async function sbGet(t,f={}){
   if(!r.ok)throw new Error(await r.text()); return r.json();
 }
 async function sbInsert(t,row){
-  const r=await fetch(`${SB_URL}/rest/v1/${t}`,{method:'POST',headers:SB_H,body:JSON.stringify(row)});
-  if(!r.ok)throw new Error(await r.text()); return r.json();
+  const r=await fetch(`${SB_URL}/rest/v1/${t}`,{method:'POST',headers:{...SB_H,'Prefer':'return=minimal'},body:JSON.stringify(row)});
+  if(!r.ok)throw new Error(await r.text());
 }
+async function sbRpc(fn,args){
+  const r=await fetch(`${SB_URL}/rest/v1/rpc/${fn}`,{method:'POST',headers:SB_H,body:JSON.stringify(args)});
+  if(!r.ok)throw new Error(await r.text()); const t=await r.text(); return t?JSON.parse(t):null;
+}
+let SESION_RRHH=false;
+async function loginRRHH(){
+  const email=document.getElementById('lEmail').value.trim(), password=document.getElementById('lPass').value;
+  const r=await fetch(`${SB_URL}/auth/v1/token?grant_type=password`,{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({email,password})});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok||!j.access_token){document.getElementById('lErr').textContent='Email o clave incorrectos.';return;}
+  SB_H.Authorization=`Bearer ${j.access_token}`;SESION_RRHH=true;render();
+}
+const hLogin=()=>`<div class="card" style="max-width:340px;margin:3rem auto"><p style="font-weight:600">Acceso RRHH</p>
+  <input id="lEmail" type="email" placeholder="Email" style="width:100%;margin:6px 0">
+  <input id="lPass" type="password" placeholder="Clave" style="width:100%;margin:6px 0" onkeydown="if(event.key==='Enter')loginRRHH()">
+  <button class="btn btn-primary" onclick="loginRRHH()">Ingresar</button><p id="lErr" style="font-size:11px;color:#c0392b"></p></div>`;
 async function sbUpdate(t,row,f){
   const q=Object.entries(f).map(([k,v])=>`${k}=eq.${encodeURIComponent(v)}`).join('&');
   const r=await fetch(`${SB_URL}/rest/v1/${t}?${q}`,{method:'PATCH',headers:SB_H,body:JSON.stringify(row)});
@@ -106,13 +122,7 @@ async function candidatoYaEvaluado(empresa,apellido,nombre,fechaNacimiento){
   const nombreCompleto=`${apellido}, ${nombre}`.replace(/^,\s*/,'').replace(/,\s*$/,'').trim().toLowerCase();
   const fechaNorm=(fechaNacimiento||'').toString().trim().slice(0,10); // YYYY-MM-DD
   try{
-    const rows=await sbGet('colaboradores',{empresa,tipo:'candidato'});
-    return (rows||[]).some(r=>{
-      if((r.estado||'').toLowerCase()!=='activo') return false;
-      if((r.colaborador||'').trim().toLowerCase()!==nombreCompleto) return false;
-      const rFecha=(r.fecha_nacimiento||'').toString().trim().slice(0,10);
-      return rFecha===fechaNorm;
-    });
+    return await sbRpc('ya_evaluado',{p_empresa:empresa,p_nombre:nombreCompleto,p_fecha:fechaNorm});
   }catch(e){console.error(e);return null;}
 }
 
@@ -335,6 +345,7 @@ const SOPORTE_EMAIL = 'cesarisola@gmail.com';
 // ── RENDER ────────────────────────────────────────────────────────────────────
 function render(){
   const app=document.getElementById('app');
+  if(!SESION_RRHH&&(ST.screen==='buscarReporte'||ST.screen==='reporte')){app.innerHTML=hLogin();return;}
   const screens={modo:hModo,datos:hDatos,encuadre:hEncuadre,q:hQ,saving:hSaving,result:hResult,buscarReporte:hBuscarReporte,reporte:hReporte,bloqueado:hBloqueado};
   app.innerHTML=(screens[ST.screen]||hModo)();
   attachEvents();
@@ -554,153 +565,113 @@ function barBlock(title,sub,sc){
     ${['D','I','S','C'].map(f=>bar(f,sc[f]??0)).join('')}</div>`;
 }
 
-function radarSVG(labels,seriesA,seriesB){
-  const n=labels.length,cx=170,cy=170,R=118;
-  const angle=i=>-Math.PI/2+i*2*Math.PI/n;
-  const pt=(val,i)=>{const r=R*val/100;return[cx+r*Math.cos(angle(i)),cy+r*Math.sin(angle(i))];};
-  const gridPoly=frac=>labels.map((_,i)=>pt(frac*100,i).join(',')).join(' ');
-  const axisLines=labels.map((_,i)=>{const[x,y]=pt(100,i);return`<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="#e5e7eb" stroke-width="1"/>`;}).join('');
-  const grids=[.25,.5,.75,1].map(f=>`<polygon points="${gridPoly(f)}" fill="none" stroke="#e5e7eb" stroke-width="1"/>`).join('');
-  const labelsHtml=labels.map((lab,i)=>{const[x,y]=pt(132,i);return`<text x="${x}" y="${y}" font-size="8.5" fill="#6b7280" text-anchor="middle">${lab}</text>`;}).join('');
-  const polyA=`<polygon points="${labels.map((_,i)=>pt(seriesA[i],i).join(',')).join(' ')}" fill="#2980b933" stroke="#2980b9" stroke-width="2"/>`;
-  const polyB=seriesB?`<polygon points="${labels.map((_,i)=>pt(seriesB[i],i).join(',')).join(' ')}" fill="none" stroke="#e67e22" stroke-width="2" stroke-dasharray="4,3"/>`:'';
-  return`<svg viewBox="0 0 340 340" style="width:100%;max-width:380px;display:block;margin:8px auto">${grids}${axisLines}${polyA}${polyB}${labelsHtml}</svg>`;
+// ── INFORME v2 (Especificación de mejoras 1.0, 25-12-2026) ──
+const CFG={minConsistencia:0.70,minDuracion:180,maxMismaResp:0.90,gapSecundario:8,delta:5,rangoPlanoEjes:20,rangoPlanoRasgos:25,
+  mostrarNumeros:false,   // sin baremo se muestran bandas (RF-A7)
+  bloquearSeleccion:false // RF-E5: true = no se emite informe de candidatos
+};
+const VER={scoring:'2.0.0',template:'2.0.0',norm:'sin baremo (escala ipsativa)'};
+const EJES=['D','I','S','C'], NOM={D:'Dominancia',I:'Influencia',S:'Estabilidad',C:'Cumplimiento'};
+const ESTILO={
+ D:['Pionero','Tiende a asumir la iniciativa cuando hay un desafío o urgencia.','Condición de costo: decidir rápido puede asociarse a menor consulta.'],
+ I:['Relacionista','Tiende a orientar la energía hacia la interacción y la comunicación.','Condición de costo: la repetición sin variación interpersonal puede asociarse a menor persistencia.'],
+ S:['Apoyo','Tiende a sostener el ritmo y la cooperación en contextos previsibles.','Condición de costo: los cambios sin anticipo pueden asociarse a mayor esfuerzo de adaptación.'],
+ C:['Analista','Tiende a revisar el detalle y las normas antes de actuar.','Condición de costo: la ambigüedad puede asociarse a decisiones más lentas.']};
+const PROHIBIDO=/mejor activo|etapa ideal|ideal para|stress|estrés|burnout|riesgo psicol/i;
+const rhu=x=>Math.floor(x+0.5);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const rango=v=>Math.max(...v)-Math.min(...v);
+const banda=v=>v>=65?'Alto':v>=35?'Medio':'Bajo';
+
+function validarProtocolo(d){
+  const c=[], cons=d.consistencia_interna==null?null:d.consistencia_interna/100, dur=d.tiempo_evaluacion_seg||null;
+  if(cons==null||cons<CFG.minConsistencia)c.push(`Consistencia ${cons==null?'sin dato':Math.round(cons*100)+'%'} (mínimo ${CFG.minConsistencia*100}%)`);
+  if(dur==null||dur<CFG.minDuracion)c.push(`Duración ${dur==null?'sin dato':dur+' s'} (mínimo ${CFG.minDuracion} s)`);
+  const p=d.respuestas?.pares;
+  if(p){
+    if(p.length<24)c.push(`Protocolo incompleto (${p.length}/24)`);
+    const max=Math.max(...[0,1,2,3].map(i=>p.filter(x=>x[0]===i).length))/p.length;
+    if(max>CFG.maxMismaResp)c.push(`Respuesta repetida en ${Math.round(max*100)}% de los ítems`);
+  }
+  return c;
+}
+function principal(U){return EJES.reduce((a,b)=>U[b]>U[a]?b:a);}
+function perfilar(U,M,tu){
+  const comp={},delta={};
+  EJES.forEach(k=>{comp[k]=rhu((U[k]+M[k])/2);delta[k]=M[k]-U[k];});
+  const indice=rhu(EJES.reduce((s,k)=>s+Math.abs(delta[k]),0)/4);
+  const bandaAd=indice<10?'baja':indice<20?'leve':indice<35?'moderada':'alta';
+  const signo=EJES.every(k=>delta[k]>0)?'homogéneo (+)':EJES.every(k=>delta[k]<0)?'homogéneo (−)':'mixto';
+  const planoEjes=rango(EJES.map(k=>U[k]))<CFG.rangoPlanoEjes;
+  const planoRasgos=rango(Object.values(tu))<CFG.rangoPlanoRasgos;
+  const orden=[...EJES].sort((a,b)=>U[b]-U[a]), p=orden[0];
+  const estable=EJES.every(j=>[CFG.delta,-CFG.delta].every(x=>{
+    const V={...U,[j]:U[j]+x};return principal(V)===p&&EJES.every(k=>k===p||V[k]<V[p]);}));
+  const roles=[];
+  if(!planoEjes&&estable){
+    roles.push(p);
+    if(U[orden[1]]-U[orden[2]]>=CFG.gapSecundario){
+      roles.push(orden[1]);
+      if(U[orden[2]]-U[orden[3]]>=CFG.gapSecundario)roles.push(orden[2]);
+    }
+  }
+  return{comp,delta,indice,bandaAd,signo,planoEjes,planoRasgos,estable,roles};
 }
 
-function rolBlock(n,rol){
-  const info=DETALLES_ROLES[rol]||{};
-  return`<div style="margin-bottom:10px">
-    <p style="font-size:12px;font-weight:700;color:${info.color||'var(--text)'};margin-bottom:3px">Rol ${n}: ${rol}</p>
-    <p style="font-size:11px;line-height:1.55"><b>Perfil:</b> ${info.perfil||''}</p>
-    <p style="font-size:11px;line-height:1.55"><b>Aporte:</b> ${info.aporte||''}</p>
-    <p style="font-size:11px;line-height:1.55"><b>Etapa ideal:</b> ${info.etapa||''}</p>
-    <p style="font-size:11px;line-height:1.55"><b>Alerta:</b> ${info.alerta||''}</p>
-  </div>`;
+function barras(k,u,m){
+  const val=v=>CFG.mostrarNumeros?v:banda(v);
+  const b=(v,col,t)=>`<div style="display:flex;gap:6px;align-items:center;font-size:10px"><span style="width:62px">${t}</span><div style="flex:1;background:var(--bg2);height:8px"><div style="width:${v}%;height:8px;background:${col};print-color-adjust:exact;-webkit-print-color-adjust:exact"></div></div><span style="width:44px;text-align:right">${val(v)}</span></div>`;
+  const d=m-u;
+  return`<div style="margin-bottom:8px;break-inside:avoid"><div style="font-size:11px;font-weight:600">${k} <span style="font-weight:400">${d>0?'▲ +'+d+' se exige más':d<0?'▼ '+d+' se contiene':'= sin cambio'}</span></div>${b(u,'#2980b9','Natural')}${b(m,'#e67e22','Adaptación')}</div>`;
+}
+const bloque=(n,t,tipo,html)=>`<div class="card" style="margin-bottom:12px;break-inside:avoid;font-size:11px;line-height:1.6"><p style="font-size:13px;font-weight:700">${n}. ${t} <span style="font-weight:400;font-size:9px">[${tipo}]</span></p>${html}</div>`;
+
+async function sello(d){
+  const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(d.respuestas?.pares||d.respuestas||null)));
+  const el=document.getElementById('hashIn');
+  if(el)el.textContent=[...new Uint8Array(h)].slice(0,4).map(x=>x.toString(16).padStart(2,'0')).join('');
 }
 
 function hReporte(){
-  const d=ST.reporteData;
-  const U={D:d.d_score,I:d.i_score,S:d.s_score,C:d.c_score};
-  const M=d.mask_scores||{D:0,I:0,S:0,C:0};
-  const Mn={D:M.d??M.D??0,I:M.i??M.I??0,S:M.s??M.S??0,C:M.c??M.C??0};
-  // Composite de Vitae si se guardaron las respuestas; promedio solo en registros anteriores
-  const compV=d.respuestas?.comp;
-  const C=compV||{D:Math.round((U.D+Mn.D)/2),I:Math.round((U.I+Mn.I)/2),S:Math.round((U.S+Mn.S)/2),C:Math.round((U.C+Mn.C)/2)};
-  const traitsU={}; RASGOS_ORDEN.forEach(k=>traitsU[k]=d[k.toLowerCase().replace(' ','_')]??0);
-  const traitsM=d.rasgos_mask||{};
-  const stress=d.stress||calcularStress(traitsU,traitsM);
-  const rolColor={'Pionero':'#E74C3C','Relacionista':'#E67E22','Apoyo':'#2ECC71','Analista':'#3498DB','Motivador':'#9B59B6','Innovador':'#1ABC9C','Finalizador':'#F39C12','Especialista':'#34495E','Ancla':'#7F8C8D'};
-  const rc=rolColor[d.rol_preferido_1]||'#2980b9';
-
-  const rasgoRows=RASGOS_ORDEN.map(k=>{
-    const u=traitsU[k]??0, m=traitsM[k]??(stress.detalle?.[k]?.m??u);
-    const delta=stress.detalle?.[k]?.delta ?? (m-u);
-    const tipo=stress.detalle?.[k]?.tipo ?? (delta>5?'positivo':delta<-5?'negativo':'estable');
-    const badge=tipo==='positivo'?`<span class="stress-badge stress-pos">▲ +${delta}</span>`:tipo==='negativo'?`<span class="stress-badge stress-neg">▼ ${delta}</span>`:`<span class="stress-badge stress-neu">≈</span>`;
-    const lo=Math.min(u,m),hi=Math.max(u,m);
-    return`<div class="rasgo-row">
-      <span style="font-size:11px">${k}</span>
-      <div class="rasgo-track">
-        <div class="rasgo-seg" style="left:${lo}%;width:${Math.max(hi-lo,1)}%"></div>
-        <div class="rasgo-dotU" style="left:${u}%"></div>
-        <div class="rasgo-dotM" style="left:${m}%"></div>
-      </div>
-      ${badge}
-    </div>`;
-  }).join('');
-
-  return`
-  <div class="no-print" style="margin-bottom:10px">
+  const d=ST.reporteData, sintesis=ST.informeModo==='sintesis';
+  const id=String(d.id??d.employee_id_number??d.colaborador);
+  if(ST.acuerdosDe!==id){ST.acuerdosDe=id;ST.acuerdos={};}
+  const nav=`<div class="no-print" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
     <button class="btn" id="btnVolverBusqueda">← Nueva búsqueda</button>
-    <button class="btn btn-primary" onclick="window.print()" style="float:right">🖨️ Imprimir / Guardar PDF</button>
-  </div>
-  <div style="text-align:center;padding:.6rem 0">
-    <div style="font-size:10px;font-weight:600;color:#2980b9;letter-spacing:1px;text-transform:uppercase">REPORTE DISC INDIVIDUAL</div>
-    <span class="report-only-flag">Solo visible para la empresa, no el candidato</span>
-    <h2 style="font-size:19px;font-weight:600;margin:6px 0 2px">${d.colaborador}</h2>
-    <p style="font-size:11px;color:var(--text2)">${d.empresa}${d.unidad_de_negocio?' · '+d.unidad_de_negocio:''}${d.fecha_nacimiento?' · Nac.: '+d.fecha_nacimiento:''}</p>
-  </div>
+    <button class="btn" onclick="ST.informeModo='devolucion';render()">${sintesis?'':'✓ '}Devolución al colaborador</button>
+    <button class="btn" onclick="ST.informeModo='sintesis';render()">${sintesis?'✓ ':''}Síntesis de conversación</button></div>`;
+  const cab=`<h2 style="font-size:19px;text-align:center">Informe DISC de desarrollo</h2><p style="text-align:center;font-size:11px">${esc(d.colaborador)} · ${esc(d.empresa)}${d.unidad_de_negocio?' · '+esc(d.unidad_de_negocio):''}</p>`;
+  const pie=`<p style="font-size:9px;color:var(--text2)">scoring ${VER.scoring} · plantilla ${VER.template} · baremo: ${VER.norm} · sesión ${esc(id.slice(-6))} · hash <span id="hashIn">…</span> · ${new Date().toLocaleString('es-AR')}</p>`;
+  if(CFG.bloquearSeleccion&&d.tipo==='candidato')return nav+cab+`<div class="alert alert-red">PURPOSE_BLOCKED: este informe no se usa para selección.</div>`;
+  const causas=validarProtocolo(d);
+  setTimeout(()=>sello(d),0);
+  if(causas.length)return nav+cab+`<div class="card"><p style="font-weight:700">Acta de administración inválida · ${esc(d.fecha)}</p><ul>${causas.map(c=>`<li>${c}</li>`).join('')}</ul><p>Este protocolo no es interpretable. No se emite perfil. Se requiere nueva administración.</p></div>`+pie;
 
-  <div style="background:${rc}15;border:1px solid ${rc}40;border-radius:var(--radius-lg);padding:1rem;margin:12px 0;text-align:center">
-    <p style="font-size:10px;font-weight:600;color:${rc};text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">Rol principal</p>
-    <p style="font-size:22px;font-weight:700;color:${rc};margin-bottom:2px">${d.rol_preferido_1}</p>
-    <p style="font-size:11px;color:var(--text2)">Secundario: ${d.rol_preferido_2} · Terciario: ${d.rol_preferido_3}</p>
-  </div>
+  const U={D:d.d_score,I:d.i_score,S:d.s_score,C:d.c_score}, ms=d.mask_scores||{};
+  const M={D:ms.d??ms.D,I:ms.i??ms.I,S:ms.s??ms.S,C:ms.c??ms.C};
+  if([...Object.values(U),...Object.values(M)].some(v=>v==null))return nav+cab+`<div class="alert alert-red">Faltan puntajes: no se emite perfil.</div>`+pie;
+  const tu=derivarRasgos(U.D,U.I,U.S,U.C), tm=derivarRasgos(M.D,M.I,M.S,M.C), P=perfilar(U,M,tu);
 
-  <div class="card" style="margin-bottom:12px">
-    <p style="font-size:12px;font-weight:600;margin-bottom:4px">Perfil de Rasgos — Gráfico Radial</p>
-    <p style="font-size:10px;color:var(--text2);margin-bottom:4px">🔵 Underlying (natural) · 🟠 Mask (bajo presión, línea punteada)</p>
-    ${radarSVG(RASGOS_ORDEN,RASGOS_ORDEN.map(k=>traitsU[k]??0),RASGOS_ORDEN.map(k=>traitsM[k]??traitsU[k]??0))}
-  </div>
-
-  <div class="card" style="margin-bottom:12px">
-    ${rolBlock(1,d.rol_preferido_1)}${rolBlock(2,d.rol_preferido_2)}${rolBlock(3,d.rol_preferido_3)}
-  </div>
-
-  <div class="card" style="margin-bottom:12px">
-    <p style="font-size:13px;font-weight:700;margin-bottom:12px;color:var(--text)">🔵 Perfiles DISC (Scores 0-100)</p>
-    <p style="font-size:10px;color:var(--text2);margin-bottom:12px">Tres perspectivas del perfil behavioral</p>
-    <div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap">
-      ${barBlock('🔵 Underlying','Natural / Instintivo',U)}
-      ${barBlock('🟠 Mask','Bajo Presión / Esperado',Mn)}
-      ${barBlock('🟡 Compuesto',compV?'Perfil integrado':'Promedio de Ambos',C)}
-    </div>
-    <div style="background:rgba(41,128,185,.08);border-left:3px solid #2980b9;padding:10px;border-radius:4px;font-size:10px;color:var(--text2);line-height:1.6">
-      <strong>Interpretación:</strong> Underlying muestra el estilo natural. Mask muestra cómo se adapta bajo presión. Compuesto ${compV?'integra ambas elecciones (más y menos).':'es el promedio de ambas perspectivas.'}
-    </div>
-  </div>
-
-  <div class="card" style="margin-bottom:12px">
-    <p style="font-size:13px;font-weight:700;margin-bottom:8px;color:var(--text)">🎯 3 Rasgos más destacados</p>
-    <p style="font-size:10px;color:var(--text2);margin-bottom:12px">Los rasgos de mayor intensidad en el perfil natural (Underlying)</p>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">
-      ${stress.top3Rasgos.map((r,i)=>`
-        <div style="flex:1;min-width:120px;background:rgba(41,128,185,.08);border:1px solid rgba(41,128,185,.2);padding:12px;border-radius:6px">
-          <div style="font-size:11px;font-weight:700;color:#2980b9;margin-bottom:4px">${i+1}. ${r.nombre}</div>
-          <div style="font-size:18px;font-weight:700;color:#2980b9;margin-bottom:4px">${Math.round(r.u)}</div>
-          <div style="font-size:9px;color:var(--text2)">Intensidad natural</div>
-          ${Math.abs(r.delta)>0?`<div style="font-size:9px;color:var(--text2);margin-top:4px">Ajuste bajo presión: ${r.delta>0?'+':''}${Math.round(r.delta)}</div>`:''}
-        </div>
-      `).join('')}
-    </div>
-  </div>
-
-  <div class="card" style="margin-bottom:12px">
-    <p style="font-size:13px;font-weight:700;margin-bottom:3px;color:var(--text)">📊 Puntajes por Rasgo (0-100)</p>
-    <p style="font-size:10px;color:var(--text2);margin-bottom:12px">Movimiento del perfil Underlying → Mask + Indicador de Stress</p>
-    <div style="background:rgba(41,128,185,.06);padding:8px 10px;border-radius:4px;margin-bottom:10px;font-size:9px;color:var(--text2)">
-      🔵 Punto azul = Underlying (natural) · 🟠 Punto naranja = Mask (bajo presión) · 
-      🟠 Rojo = stress positivo (se exige más) · 🟣 Púrpura = stress negativo (se reprime) · ⚪ Gris = estable
-    </div>
-    ${rasgoRows}
-  </div>
-
-  <div class="card" style="margin-bottom:12px">
-    <p style="font-size:12px;font-weight:600;margin-bottom:8px">Indicador de Stress</p>
-    <div class="confiab-row"><span style="color:var(--text2)">Índice de stress (0–100)</span><span style="font-weight:700">${stress.indice}</span></div>
-    <div class="confiab-row"><span style="color:var(--text2)">Tendencia bajo presión</span>
-      <span style="font-weight:700">${stress.tendencia==='positiva'?'Se exige más de lo natural':stress.tendencia==='negativa'?'Tiende a replegarse / reprimirse':'Equilibrada'}</span></div>
-    <div class="confiab-row"><span style="color:var(--text2)">Rasgo con mayor movimiento</span><span style="font-weight:700">${stress.rasgoMax} ${stress.deltaMax!==0?`(${stress.deltaMax>0?'+':''}${stress.deltaMax})`:''}</span></div>
-    <div style="margin-top:10px;padding:10px;background:var(--bg2);border-radius:var(--radius)">
-      <p style="font-size:11px;color:var(--text2);line-height:1.6;margin:0">
-        ${stress.indice<10?'✓ Baja adaptación entre el estilo natural y el estilo bajo presión — perfil estable en distintos contextos.':
-          stress.indice<20?'⚠️ Adaptación moderada. Sostenida en el tiempo puede generar cierto desgaste si el entorno exige mantenerla siempre.':
-          '⚠️ Adaptación alta entre Underlying y Mask. Sostenida en el tiempo es una señal de riesgo de desgaste / burnout — vale la pena conversarlo.'}
-      </p>
-    </div>
-  </div>
-
-  ${d.info_general?`<div class="card" style="margin-bottom:12px">
-    <p style="font-size:12px;font-weight:600;margin-bottom:4px">Información general</p>
-    <p style="font-size:11px;color:var(--text2);white-space:pre-wrap">${d.info_general}</p>
-  </div>`:''}
-
-  ${(d.tiempo_evaluacion_seg||d.consistencia_interna)?`<div class="card">
-    <p style="font-size:12px;font-weight:600;margin-bottom:6px">Confiabilidad de la evaluación</p>
-    <div class="confiab-row"><span style="color:var(--text2)">Tiempo total</span><span style="font-weight:600">${TIMER.fmt(d.tiempo_evaluacion_seg||0)}</span></div>
-    <div class="confiab-row"><span style="color:var(--text2)">Consistencia interna</span><span style="font-weight:600">${d.consistencia_interna||'—'}%</span></div>
-  </div>`:''}
-  `;
+  let h=bloque(0,'Ficha técnica y uso','Dato',`DISC de elección forzada, 24 grupos · administración ${esc(d.fecha)} · ${d.tiempo_evaluacion_seg} s · consistencia ${d.consistencia_interna}% · vigencia 12 meses · confidencial.<br><b>Este informe es un insumo para una conversación de desarrollo. No es diagnóstico clínico ni laboral. No puede usarse como único fundamento para selección, promoción, desvinculación, evaluación de desempeño ni decisiones sancionatorias.</b>`)
+   +bloque(1,'Qué mide y qué no','Dato',`<b>Mide:</b> estilo conductual percibido y preferido en el trabajo (iniciativa, interacción, ritmo, detalle).<br><b>No mide:</b> competencia, capacidad, inteligencia, motivación, valores, ética, potencial, adecuación a un puesto ni desempeño.<br>Los valores son de preferencia relativa: no permiten comparar personas.`)
+   +bloque(2,'Perfil','Dato',EJES.map(k=>barras(NOM[k],U[k],M[k])).join('')+`Adaptación = perfil bajo demanda.${CFG.mostrarNumeros?' Compuesto (promedio aritmético, no es una medición independiente): '+EJES.map(k=>k+' '+P.comp[k]).join(' · '):''}`);
+  if(P.planoEjes) h+=bloque(3,'Lectura','Dato','Perfil homogéneo: sin preferencia marcada entre estilos.');
+  else{
+    h+=bloque(3,'Lectura','Dato',(P.roles.length?P.roles.map((k,i)=>`<b>${['Estilo principal','Secundario','Terciario'][i]}: ${ESTILO[k][0]}</b>`).join(' · '):'Configuración no concluyente: no se emite rol.')
+      +(P.roles.length===1?'<br>Configuración equilibrada: no se distingue un estilo secundario estable.':'')
+      +`<br>Índice de adaptación (desviación media en los cuatro ejes): <b>${P.indice}</b> · ${P.bandaAd} · ${P.signo}.`
+      +(P.planoRasgos?'':`<br>Rasgos destacados: ${Object.entries(tu).sort((a,b)=>b[1]-a[1]).slice(0,3).map(x=>x[0]).join(', ')}.`))
+     +bloque(4,'Hipótesis a verificar','Hipótesis',(P.roles.length?P.roles:[principal(U)]).map(k=>`<p>${ESTILO[k][1]} ${ESTILO[k][2]}<br><i>¿En qué situaciones recientes reconocés este patrón? ¿En cuáles no apareció?</i></p>`).join(''))
+     +`<div class="card" style="margin-bottom:12px"><p style="font-size:12px;font-weight:600">Rasgos (derivados de los cuatro ejes)</p>${RASGOS_ORDEN.map(k=>barras(k,tu[k],tm[k])).join('')}</div>`;
+  }
+  const campo=(k,ph)=>`<input class="acu" style="width:100%;margin:3px 0" placeholder="${ph}" value="${esc(ST.acuerdos[k])}" oninput="ST.acuerdos['${k}']=this.value;const b=document.getElementById('btnPrint');b.disabled=!(ST.acuerdos.a1?.trim()&&ST.acuerdos.a2?.trim())">`;
+  if(sintesis)h+=bloque(5,'Acuerdos (mínimo 2)','Prescripción',[1,2,3].map(n=>campo('a'+n,'Conducta observable · responsable · fecha de revisión')).join(''))
+    +bloque(6,'Indicadores a 90 días','Metaevaluación',['Claridad de rol','Fricción declarada','Cumplimiento de acuerdos','Satisfacción de equipo'].map((t,i)=>t+campo('i'+i,'base → meta → fecha de medición')).join(''));
+  h+=bloque(7,'Límites de uso','Prohibición','<b>Válido:</b> desarrollo, onboarding, acuerdos de trabajo en equipo.<br><b>No válido:</b> selección, promoción, desvinculación, sanciones, rankings, diagnóstico.<br>La persona evaluada tiene derecho a ver este informe y a dejar asentado su desacuerdo.')
+    +bloque('✎','Desacuerdo de la persona evaluada','Derecho',campo('des','Opcional'));
+  if(PROHIBIDO.test(h.replace(/<input[^>]*>/g,'')))return nav+`<div class="alert alert-red">PROHIBITED_CONTENT: informe no publicable.</div>`;
+  const bloqueado=sintesis&&!(ST.acuerdos.a1?.trim()&&ST.acuerdos.a2?.trim());
+  return nav+cab+h+pie+`<button class="btn btn-primary no-print" id="btnPrint" onclick="window.print()" ${bloqueado?'disabled':''}>🖨️ Imprimir / Guardar PDF</button>`;
 }
 
 // ── EVENTOS ───────────────────────────────────────────────────────────────────
@@ -723,7 +694,7 @@ function attachEvents(){
     const btn=document.getElementById('btnBuscar');
     btn.innerHTML='<span class="spinner"></span>Buscando...';btn.disabled=true;
     try{
-      const rows=await sbGet('colaboradores',{employee_id_number:legajo});
+      const rows=await sbRpc('buscar_legajo',{p_legajo:legajo});
       if(!rows||rows.length===0){ST.error=`No encontramos un empleado con legajo ${legajo}. Verificá el número o consultá a RRHH.`;ST.empleadoData=null;}
       else{ST.empleadoData=rows[0];ST.error=null;}
     }catch(e){ST.error='Error al conectar con el sistema. Intentá de nuevo.';}
@@ -867,7 +838,7 @@ async function finalizarEvaluacion(){
     };
     if(ST.modo==='empleado'&&ST.form.legajo){
       fila.estado='Activo';
-      await sbUpdate('colaboradores',fila,{employee_id_number:ST.form.legajo});
+      await sbRpc('guardar_empleado',{p_legajo:ST.form.legajo,p_fila:fila});
     }else{
       fila.estado='Activo';fila.tipo='candidato';fila.employee_id_number=null;
       await sbInsert('colaboradores',fila);
