@@ -430,6 +430,21 @@ function hDatos(){
   </div>`;}
 
 // ── PANTALLA 3: ENCUADRE ──────────────────────────────────────────────────────
+const CONSENT_VER='1.0';
+function textoConsentimiento(){
+  const emp=String(ST.form.empresa||ST.empleadoData?.empresa||'la empresa').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+  const fin=ST.modo==='candidato'?'como un insumo de un proceso de selección, junto con entrevista y otros antecedentes. No se decide solo por este informe.':'para desarrollo, integración y acuerdos de trabajo.';
+  return`<div style="text-align:left;max-width:460px;margin:0 auto;font-size:12px;line-height:1.6;color:var(--text)">
+  <p style="font-weight:600">Tratamiento de tus datos personales</p>
+  <p><b>Responsable:</b> César Isola (Talento 3D), Mendoza, Argentina, por encargo de ${emp}.</p>
+  <p><b>Qué se registra:</b> tus datos de identificación, respuestas, tiempos y el perfil resultante.</p>
+  <p><b>Para qué:</b> ${fin}</p>
+  <p><b>Quién lo ve:</b> el responsable, y RRHH y jefaturas de ${emp} que participen del proceso.</p>
+  <p><b>Dónde y cuánto:</b> en servicios informáticos de terceros, que pueden estar fuera de Argentina, durante 12 meses.</p>
+  <p><b>Es voluntario.</b> Si no aceptás, no se realiza esta evaluación; podés pedir una alternativa a la empresa.</p>
+  <p><b>Tus derechos (Ley 25.326):</b> acceder, rectificar o pedir la supresión de tus datos, y dejar asentado tu desacuerdo, por WhatsApp al +54 9 261 533-4983. La Agencia de Acceso a la Información Pública es el órgano de control y recibe reclamos.</p>
+  <label style="display:flex;gap:8px;margin:10px 0;font-weight:600"><input type="checkbox" id="chkConsent" onchange="document.getElementById('btnEmpezar').disabled=!this.checked"> Leí y acepto el tratamiento de mis datos para esta finalidad.</label></div>`;
+}
 function hEncuadre(){
   const nombre=ST.form.nombre||ST.empleadoData?.colaborador?.split(',')[1]?.trim()||'';
   return`
@@ -461,7 +476,8 @@ function hEncuadre(){
           </p>
         </div>
       </div>
-      <button class="btn btn-primary" id="btnEmpezar" style="padding:12px 32px;font-size:14px">
+      ${textoConsentimiento()}
+      <button class="btn btn-primary" id="btnEmpezar" disabled style="padding:12px 32px;font-size:14px">
         Empezar las 24 preguntas →
       </button>
       <p style="font-size:11px;color:var(--text3);margin-top:10px">Una vez que empezás, no podés retroceder</p>
@@ -733,6 +749,8 @@ function attachEvents(){
   });
 
   document.getElementById('btnEmpezar')?.addEventListener('click',()=>{
+    if(!document.getElementById('chkConsent')?.checked)return;
+    ST.consent={version:CONSENT_VER,fecha:new Date().toISOString(),finalidad:ST.modo==='candidato'?'seleccion':'desarrollo'};
     ST.ans=Array(24).fill(null).map(()=>({mi:null,li:null}));
     ST.cur=0;ST.sel='most';
     TIMER.start=Date.now();TIMER.setTimes=[];TIMER.startSet(0);
@@ -835,7 +853,7 @@ async function finalizarEvaluacion(){
       stress:stress,
       tiempo_evaluacion_seg: totalSec,
       consistencia_interna: Math.round(consist*100),
-      respuestas: registro,
+      respuestas: {...registro, consentimiento: ST.consent},
     };
     if(ST.modo==='empleado'&&ST.form.legajo){
       fila.estado='Activo';
