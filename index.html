@@ -277,6 +277,9 @@ const DETALLES_ROLES={
 function today(){return new Date().toISOString().split('T')[0];}
 
 // ── CONSISTENCIA (indicador de confiabilidad, uso interno RRHH) ───────────────
+const REPE=[1,5,9,13]; // grupos repetidos al final; no puntúan
+const idxSet=c=>c<24?c:REPE[c-24];
+const aciertosRepe=ans=>REPE.reduce((n,o,i)=>n+(ans[24+i].mi===ans[o].mi)+(ans[24+i].li===ans[o].li),0);
 const PARES_CONSIST = [[0,6],[1,22],[3,9],[4,13],[8,10],[11,16],[14,20],[15,17],[18,7],[21,23]];
 function calcularConsistencia(ans) {
   let iguales=0, total=0;
@@ -377,8 +380,8 @@ function hModo(){return`
     </div>
     <div class="mode-card" id="btnCandidato">
       <div style="font-size:32px;margin-bottom:8px">🔍</div>
-      <div style="font-size:14px;font-weight:600;margin-bottom:4px">Soy candidato</div>
-      <div style="font-size:11px;color:var(--text2);line-height:1.5">Estoy en un proceso de selección o evaluación externa</div>
+      <div style="font-size:14px;font-weight:600;margin-bottom:4px">Soy nuevo ingreso</div>
+      <div style="font-size:11px;color:var(--text2);line-height:1.5">Me estoy incorporando o todavía no tengo legajo</div>
       <div class="pill pill-green" style="margin-top:10px">Sin legajo</div>
     </div>
   </div>
@@ -392,7 +395,7 @@ function hDatos(){
   <div style="display:flex;align-items:center;gap:8px;margin-bottom:1.2rem">
     <button id="btnBackModo" style="background:none;border:none;cursor:pointer;font-size:18px;color:var(--text2)">←</button>
     <div>
-      <h2 style="font-size:18px;font-weight:600;margin:0">${isEmp?'Datos del empleado':'Datos del candidato'}</h2>
+      <h2 style="font-size:18px;font-weight:600;margin:0">${isEmp?'Datos del empleado':'Tus datos'}</h2>
       <p style="font-size:11px;color:var(--text2);margin:0">${isEmp?'Ingresá tu legajo para buscarte en el sistema':'Completá tus datos antes de comenzar'}</p>
     </div>
   </div>
@@ -430,10 +433,10 @@ function hDatos(){
   </div>`;}
 
 // ── PANTALLA 3: ENCUADRE ──────────────────────────────────────────────────────
-const CONSENT_VER='1.0';
+const CONSENT_VER='1.2';
 function textoConsentimiento(){
   const emp=String(ST.form.empresa||ST.empleadoData?.empresa||'la empresa').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-  const fin=ST.modo==='candidato'?'como un insumo de un proceso de selección, junto con entrevista y otros antecedentes. No se decide solo por este informe.':'para desarrollo, integración y acuerdos de trabajo.';
+  const fin='para onboarding, desarrollo y acuerdos de trabajo. No se usa para selección.';
   return`<div style="text-align:left;max-width:460px;margin:0 auto;font-size:12px;line-height:1.6;color:var(--text)">
   <p style="font-weight:600">Tratamiento de tus datos personales</p>
   <p><b>Responsable:</b> César Isola (Talento 3D), Mendoza, Argentina, por encargo de ${emp}.</p>
@@ -443,7 +446,8 @@ function textoConsentimiento(){
   <p><b>Dónde y cuánto:</b> en servicios informáticos de terceros, que pueden estar fuera de Argentina, durante 12 meses.</p>
   <p><b>Es voluntario.</b> Si no aceptás, no se realiza esta evaluación; podés pedir una alternativa a la empresa.</p>
   <p><b>Tus derechos (Ley 25.326):</b> acceder, rectificar o pedir la supresión de tus datos, y dejar asentado tu desacuerdo, por WhatsApp al +54 9 261 533-4983. La Agencia de Acceso a la Información Pública es el órgano de control y recibe reclamos.</p>
-  <label style="display:flex;gap:8px;margin:10px 0;font-weight:600"><input type="checkbox" id="chkConsent" onchange="document.getElementById('btnEmpezar').disabled=!this.checked"> Leí y acepto el tratamiento de mis datos para esta finalidad.</label></div>`;
+  <label style="display:flex;gap:8px;margin:10px 0;font-weight:600"><input type="checkbox" id="chkConsent" onchange="document.getElementById('btnEmpezar').disabled=!this.checked"> Leí y acepto el tratamiento de mis datos para esta finalidad.</label>
+  <label style="display:flex;gap:8px;margin:10px 0"><input type="checkbox" id="chkEstad"> (Opcional) Acepto que mis respuestas, sin nombre ni empresa, se usen y conserven para estudios estadísticos que mejoren el instrumento. No aceptar no tiene consecuencias.</label></div>`;
 }
 function hEncuadre(){
   const nombre=ST.form.nombre||ST.empleadoData?.colaborador?.split(',')[1]?.trim()||'';
@@ -486,7 +490,7 @@ function hEncuadre(){
 
 // ── PANTALLA 4: CUESTIONARIO ──────────────────────────────────────────────────
 function hQ(){
-  const s=SETS[ST.cur],a=ST.ans[ST.cur],isMost=ST.sel==='most';
+  const s=SETS[idxSet(ST.cur)],a=ST.ans[ST.cur],isMost=ST.sel==='most';
   const ic=isMost?'#27ae60':'#c0392b';
   const ibg=isMost?'rgba(39,174,96,.07)':'rgba(192,57,43,.07)';
   const ibr=isMost?'rgba(39,174,96,.3)':'rgba(192,57,43,.25)';
@@ -504,10 +508,10 @@ function hQ(){
   return`
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
     <span style="font-size:11px;color:var(--text2)">${name}</span>
-    <span style="font-size:12px;font-weight:600;color:var(--text2)">${ST.cur+1} / 24</span>
+    <span style="font-size:12px;font-weight:600;color:var(--text2)">${ST.cur+1} / 28</span>
   </div>
   <div style="height:4px;background:var(--bg3);border-radius:2px;margin-bottom:14px;overflow:hidden">
-    <div style="width:${Math.round(ST.cur/24*100)}%;height:100%;background:#2980b9;border-radius:2px;transition:width .3s"></div>
+    <div style="width:${Math.round(ST.cur/28*100)}%;height:100%;background:#2980b9;border-radius:2px;transition:width .3s"></div>
   </div>
   <div style="background:${ibg};border:1px solid ${ibr};border-radius:var(--radius);padding:9px 13px;margin-bottom:13px">
     <span style="font-size:13px;font-weight:600;color:${ic}">${isMost?'▲  Seleccione la frase con la que MÁS se identifica':'▼  Seleccione la frase con la que MENOS se identifica'}</span>
@@ -544,7 +548,7 @@ function hBuscarReporte(){
   <div style="text-align:center;padding:1rem 0">
     <div style="font-size:11px;font-weight:600;color:#2980b9;letter-spacing:1px;text-transform:uppercase;margin-bottom:4px">TALENTO 3D · USO INTERNO</div>
     <h1 style="font-size:19px;font-weight:600;margin-bottom:4px">Reporte DISC Individual</h1>
-    <p style="font-size:11px;color:var(--text2)">Solo visible para la empresa / consultor — no para el candidato</p>
+    <p style="font-size:11px;color:var(--text2)">Solo visible para la empresa / consultor — no para la persona evaluada</p>
   </div>
   ${ST.error?`<div class="alert alert-red">${ST.error}</div>`:''}
   <div class="card" style="margin-top:12px">
@@ -563,7 +567,7 @@ function renderListaResultados(rows){
     <p style="font-size:11px;color:var(--text2);margin-bottom:8px">${rows.length} resultado(s):</p>
     ${rows.map((r,i)=>`
       <button class="btn" data-idx="${i}" data-action="verReporte" style="width:100%;justify-content:flex-start;margin-bottom:6px;text-align:left">
-        ${r.colaborador} — <span style="color:var(--text2);font-size:11px">${r.unidad_de_negocio||''} ${r.tipo==='candidato'?'(candidato)':''}</span>
+        ${r.colaborador} — <span style="color:var(--text2);font-size:11px">${r.unidad_de_negocio||''} ${r.tipo==='candidato'?'(sin legajo)':''}</span>
       </button>`).join('')}
   </div>`;}
 
@@ -584,10 +588,9 @@ function barBlock(title,sub,sc){
 // ── INFORME v2 (Especificación de mejoras 1.0, 25-12-2026) ──
 const CFG={usarConsistencia:false, // el estimador actual no discrimina; no usar hasta validarlo
   minConsistencia:0.70,minDuracion:180,maxMismaResp:0.90,gapSecundario:8,delta:5,rangoPlanoEjes:20,rangoPlanoRasgos:25,
-  mostrarNumeros:false,   // sin baremo se muestran bandas (RF-A7)
-  bloquearSeleccion:false // la selección es un uso válido, solo como insumo
+  mostrarNumeros:false    // sin baremo se muestran bandas (RF-A7)
 };
-const VER={scoring:'2.0.0',template:'2.0.0',norm:'sin baremo (escala ipsativa)'};
+const VER={scoring:'2.1.0',template:'2.1.0',norm:'sin baremo (escala ipsativa)'};
 const EJES=['D','I','S','C'], NOM={D:'Dominancia',I:'Influencia',S:'Estabilidad',C:'Cumplimiento'};
 const ESTILO={
  D:['Pionero','Tiende a asumir la iniciativa cuando hay un desafío o urgencia.','Condición de costo: decidir rápido puede asociarse a menor consulta.'],
@@ -598,7 +601,8 @@ const PROHIBIDO=/mejor activo|etapa ideal|ideal para|stress|estrés|burnout|ries
 const rhu=x=>Math.floor(x+0.5);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const rango=v=>Math.max(...v)-Math.min(...v);
-const banda=v=>v>=65?'Alto':v>=35?'Medio':'Bajo';
+const media=v=>v.reduce((a,b)=>a+b,0)/v.length;
+const banda=(v,m)=>v-m>=10?'Pref. alta':m-v>=10?'Pref. baja':'Intermedia';
 
 function validarProtocolo(d){
   const c=[], cons=d.consistencia_interna==null?null:d.consistencia_interna/100, dur=d.tiempo_evaluacion_seg||null;
@@ -635,11 +639,11 @@ function perfilar(U,M,tu){
   return{comp,delta,indice,bandaAd,signo,planoEjes,planoRasgos,estable,roles};
 }
 
-function barras(k,u,m){
-  const val=v=>CFG.mostrarNumeros?v:banda(v);
-  const b=(v,col,t)=>`<div style="display:flex;gap:6px;align-items:center;font-size:10px"><span style="width:62px">${t}</span><div style="flex:1;background:var(--bg2);height:8px"><div style="width:${v}%;height:8px;background:${col};print-color-adjust:exact;-webkit-print-color-adjust:exact"></div></div><span style="width:44px;text-align:right">${val(v)}</span></div>`;
+function barras(k,u,m,mu,mm){
+  const val=(v,p)=>CFG.mostrarNumeros?v:banda(v,p);
+  const b=(v,col,t,p)=>`<div style="display:flex;gap:6px;align-items:center;font-size:10px"><span style="width:62px">${t}</span><div style="flex:1;background:var(--bg2);height:8px"><div style="width:${v}%;height:8px;background:${col};print-color-adjust:exact;-webkit-print-color-adjust:exact"></div></div><span style="width:66px;text-align:right">${val(v,p)}</span></div>`;
   const d=m-u;
-  return`<div style="margin-bottom:8px;break-inside:avoid"><div style="font-size:11px;font-weight:600">${k} <span style="font-weight:400">${d>0?'▲ +'+d+' se exige más':d<0?'▼ '+d+' se contiene':'= sin cambio'}</span></div>${b(u,'#2980b9','Natural')}${b(m,'#e67e22','Adaptación')}</div>`;
+  return`<div style="margin-bottom:8px;break-inside:avoid"><div style="font-size:11px;font-weight:600">${k} <span style="font-weight:400">${d>0?'▲ +'+d+' se exige más':d<0?'▼ '+d+' se contiene':'= sin cambio'}</span></div>${b(u,'#2980b9','Natural',mu)}${b(m,'#e67e22','Adaptación',mm)}</div>`;
 }
 const bloque=(n,t,tipo,html)=>`<div class="card" style="margin-bottom:12px;break-inside:avoid;font-size:11px;line-height:1.6"><p style="font-size:13px;font-weight:700">${n}. ${t} <span style="font-weight:400;font-size:9px">[${tipo}]</span></p>${html}</div>`;
 
@@ -655,11 +659,10 @@ function hReporte(){
   if(ST.acuerdosDe!==id){ST.acuerdosDe=id;ST.acuerdos={};}
   const nav=`<div class="no-print" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
     <button class="btn" id="btnVolverBusqueda">← Nueva búsqueda</button>
-    <button class="btn" onclick="ST.informeModo='devolucion';render()">${sintesis?'':'✓ '}${d.tipo==='candidato'?'Informe de selección':'Devolución al colaborador'}</button>
+    <button class="btn" onclick="ST.informeModo='devolucion';render()">${sintesis?'':'✓ '}Devolución al colaborador</button>
     <button class="btn" onclick="ST.informeModo='sintesis';render()">${sintesis?'✓ ':''}Síntesis de conversación</button></div>`;
   const cab=`<h2 style="font-size:19px;text-align:center">Informe DISC</h2><p style="text-align:center;font-size:11px">${esc(d.colaborador)} · ${esc(d.empresa)}${d.unidad_de_negocio?' · '+esc(d.unidad_de_negocio):''}</p>`;
   const pie=`<p style="font-size:9px;color:var(--text2)">scoring ${VER.scoring} · plantilla ${VER.template} · baremo: ${VER.norm} · sesión ${esc(id.slice(-6))} · hash <span id="hashIn">…</span> · ${new Date().toLocaleString('es-AR')}</p>`;
-  if(CFG.bloquearSeleccion&&d.tipo==='candidato')return nav+cab+`<div class="alert alert-red">PURPOSE_BLOCKED: este informe no se usa para selección.</div>`;
   const causas=validarProtocolo(d);
   setTimeout(()=>sello(d),0);
   if(causas.length)return nav+cab+`<div class="card"><p style="font-weight:700">Acta de administración inválida · ${esc(d.fecha)}</p><ul>${causas.map(c=>`<li>${c}</li>`).join('')}</ul><p>Este protocolo no es interpretable. No se emite perfil. Se requiere nueva administración.</p></div>`+pie;
@@ -669,9 +672,9 @@ function hReporte(){
   if([...Object.values(U),...Object.values(M)].some(v=>v==null))return nav+cab+`<div class="alert alert-red">Faltan puntajes: no se emite perfil.</div>`+pie;
   const tu=derivarRasgos(U.D,U.I,U.S,U.C), tm=derivarRasgos(M.D,M.I,M.S,M.C), P=perfilar(U,M,tu);
 
-  let h=bloque(0,'Ficha técnica y uso','Dato',`DISC de elección forzada, 24 grupos · administración ${esc(d.fecha)} · ${d.tiempo_evaluacion_seg} s · vigencia 12 meses · confidencial.<br><b>Este informe es un insumo para una conversación de desarrollo. No es diagnóstico clínico ni laboral. En selección es un material de insumo: no se selecciona ni se descarta por este informe. Tampoco puede ser el único fundamento de promoción, desvinculación, evaluación de desempeño ni sanciones.</b>`)
+  let h=bloque(0,'Ficha técnica y uso','Dato',`DISC de elección forzada, 24 grupos · administración ${esc(d.fecha)} · ${d.tiempo_evaluacion_seg} s · control de repetición: ${d.respuestas?.repeticion==null?'no disponible':d.respuestas.repeticion+'/8 '+(d.respuestas.repeticion<4?'<b>(REVISAR: conversar o repetir)</b>':'(sin observaciones)')} · vigencia 12 meses · confidencial.<br><b>Este informe es un insumo para una conversación de desarrollo. No es diagnóstico clínico ni laboral. No se usa para selección. Tampoco puede ser el único fundamento de promoción, desvinculación, evaluación de desempeño ni sanciones.</b>`)
    +bloque(1,'Qué mide y qué no','Dato',`<b>Mide:</b> estilo conductual percibido y preferido en el trabajo (iniciativa, interacción, ritmo, detalle).<br><b>No mide:</b> competencia, capacidad, inteligencia, motivación, valores, ética, potencial, adecuación a un puesto ni desempeño.<br>Los valores son de preferencia relativa: no permiten comparar personas.`)
-   +bloque(2,'Perfil','Dato',EJES.map(k=>barras(NOM[k],U[k],M[k])).join('')+`Adaptación = perfil bajo demanda.${CFG.mostrarNumeros?' Compuesto (promedio aritmético, no es una medición independiente): '+EJES.map(k=>k+' '+P.comp[k]).join(' · '):''}`);
+   +bloque(2,'Perfil','Dato',EJES.map(k=>barras(NOM[k],U[k],M[k],media(Object.values(U)),media(Object.values(M)))).join('')+`Adaptación = perfil bajo demanda. Las bandas comparan cada valor con el promedio de la propia persona (±10); no comparan con otras personas y son provisorias.${CFG.mostrarNumeros?' Compuesto (promedio aritmético, no es una medición independiente): '+EJES.map(k=>k+' '+P.comp[k]).join(' · '):''}`);
   if(P.planoEjes) h+=bloque(3,'Lectura','Dato','Perfil homogéneo: sin preferencia marcada entre estilos.');
   else{
     h+=bloque(3,'Lectura','Dato',(P.roles.length?P.roles.map((k,i)=>`<b>${['Estilo principal','Secundario','Terciario'][i]}: ${ESTILO[k][0]}</b>`).join(' · '):'Configuración no concluyente: no se emite rol.')
@@ -679,12 +682,12 @@ function hReporte(){
       +`<br>Índice de adaptación (desviación media en los cuatro ejes): <b>${P.indice}</b> · ${P.bandaAd} · ${P.signo}.`
       +(P.planoRasgos?'':`<br>Rasgos destacados: ${Object.entries(tu).sort((a,b)=>b[1]-a[1]).slice(0,3).map(x=>x[0]).join(', ')}.`))
      +bloque(4,'Hipótesis a verificar','Hipótesis',(P.roles.length?P.roles:[principal(U)]).map(k=>`<p>${ESTILO[k][1]} ${ESTILO[k][2]}<br><i>¿En qué situaciones recientes reconocés este patrón? ¿En cuáles no apareció?</i></p>`).join(''))
-     +`<div class="card" style="margin-bottom:12px"><p style="font-size:12px;font-weight:600">Rasgos (derivados de los cuatro ejes)</p>${RASGOS_ORDEN.map(k=>barras(k,tu[k],tm[k])).join('')}</div>`;
+     +`<div class="card" style="margin-bottom:12px"><p style="font-size:12px;font-weight:600">Rasgos (derivados de los cuatro ejes)</p>${RASGOS_ORDEN.map(k=>barras(k,tu[k],tm[k],media(Object.values(tu)),media(Object.values(tm)))).join('')}</div>`;
   }
   const campo=(k,ph)=>`<input class="acu" style="width:100%;margin:3px 0" placeholder="${ph}" value="${esc(ST.acuerdos[k])}" oninput="ST.acuerdos['${k}']=this.value;const b=document.getElementById('btnPrint');b.disabled=!(ST.acuerdos.a1?.trim()&&ST.acuerdos.a2?.trim())">`;
   if(sintesis)h+=bloque(5,'Acuerdos (mínimo 2)','Prescripción',[1,2,3].map(n=>campo('a'+n,'Conducta observable · responsable · fecha de revisión')).join(''))
     +bloque(6,'Indicadores a 90 días','Metaevaluación',['Claridad de rol','Fricción declarada','Cumplimiento de acuerdos','Satisfacción de equipo'].map((t,i)=>t+campo('i'+i,'base → meta → fecha de medición')).join(''));
-  h+=bloque(7,'Límites de uso','Prohibición','<b>Válido:</b> insumo en procesos de selección (junto con entrevista, antecedentes, referencias y pruebas del puesto), desarrollo, onboarding y acuerdos de trabajo en equipo.<br><b>No válido:</b> seleccionar o descartar por el informe, puntajes de corte, rankings, decidir promociones, desvinculaciones o sanciones, diagnóstico.<br>La persona evaluada tiene derecho a ver este informe y a dejar asentado su desacuerdo.')
+  h+=bloque(7,'Límites de uso','Prohibición','<b>Válido:</b> insumo de onboarding, desarrollo y acuerdos de trabajo en equipo.<br><b>No válido:</b> selección, puntajes de corte, rankings, decidir promociones, desvinculaciones o sanciones, diagnóstico.<br>La persona evaluada tiene derecho a ver este informe y a dejar asentado su desacuerdo.')
     +bloque('✎','Desacuerdo de la persona evaluada','Derecho',campo('des','Opcional'));
   if(PROHIBIDO.test(h.replace(/<input[^>]*>/g,'')))return nav+`<div class="alert alert-red">PROHIBITED_CONTENT: informe no publicable.</div>`;
   const bloqueado=sintesis&&!(ST.acuerdos.a1?.trim()&&ST.acuerdos.a2?.trim());
@@ -750,8 +753,8 @@ function attachEvents(){
 
   document.getElementById('btnEmpezar')?.addEventListener('click',()=>{
     if(!document.getElementById('chkConsent')?.checked)return;
-    ST.consent={version:CONSENT_VER,fecha:new Date().toISOString(),finalidad:ST.modo==='candidato'?'seleccion':'desarrollo'};
-    ST.ans=Array(24).fill(null).map(()=>({mi:null,li:null}));
+    ST.consent={version:CONSENT_VER,fecha:new Date().toISOString(),finalidad:'onboarding_desarrollo',estadistico:!!document.getElementById('chkEstad')?.checked};
+    ST.ans=Array(28).fill(null).map(()=>({mi:null,li:null}));
     ST.cur=0;ST.sel='most';
     TIMER.start=Date.now();TIMER.setTimes=[];TIMER.startSet(0);
     ST.screen='q';render();
@@ -767,7 +770,7 @@ function attachEvents(){
         if(pi===a.mi)return;
         a.li=pi;
         TIMER.endSet(ST.cur);
-        if(ST.cur<23){
+        if(ST.cur<27){
           ST.cur++;ST.sel='most';TIMER.startSet(ST.cur);render();
         }else{
           finalizarEvaluacion();
@@ -822,13 +825,13 @@ async function finalizarEvaluacion(){
     }
   }
 
-  const profiles=computeProfiles(ST.ans);
+  const profiles=computeProfiles(ST.ans.slice(0,24));
   const{U,M,registro}=profiles;
   const rasgosU=derivarRasgos(U.D,U.I,U.S,U.C);
   const rasgosM=derivarRasgos(M.D,M.I,M.S,M.C);
   const stress=calcularStress(rasgosU,rasgosM);
   const[rol1,rol2,rol3]=calcularTop3Roles(rasgosU);
-  const consist=calcularConsistencia(ST.ans);
+  const consist=calcularConsistencia(ST.ans.slice(0,24));
   const totalSec=TIMER.totalSec();
   const nombreCompleto=`${ST.form.apellido}, ${ST.form.nombre}`.replace(/^,\s*/,'').replace(/,\s*$/,'');
 
@@ -853,7 +856,7 @@ async function finalizarEvaluacion(){
       stress:stress,
       tiempo_evaluacion_seg: totalSec,
       consistencia_interna: Math.round(consist*100),
-      respuestas: {...registro, consentimiento: ST.consent},
+      respuestas: {...registro, consentimiento: ST.consent, repeticion: aciertosRepe(ST.ans)},
     };
     if(ST.modo==='empleado'&&ST.form.legajo){
       fila.estado='Activo';
